@@ -1,0 +1,7 @@
+export * as authService from './auth.service'
+export * as dashboardService from './dashboard.service'
+export * as gradesService from './grades.service'
+export * as interventionsService from './interventions.service'
+export * as paymentsService from './payments.service'
+export * as studentsService from './students.service'
+export * as trainingsService from './trainings.service'
