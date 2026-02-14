@@ -8,9 +8,27 @@ const CACHE_PREFIX = 'students'
 const invalidateStudentWriteCaches = () => {
   invalidateCacheByPrefix('students')
   invalidateCacheByPrefix('payments')
+  invalidateCacheByPrefix('enrollments')
   invalidateCacheByPrefix('grades')
   invalidateCacheByPrefix('interventions')
   invalidateCacheByPrefix('dashboard')
+}
+
+const isMissingTableError = (error) => {
+  const code = String(error?.code || '')
+  const message = String(error?.message || '').toLowerCase()
+  const details = String(error?.details || '').toLowerCase()
+
+  if (code === '42P01' || code === 'PGRST205') return true
+  return message.includes('does not exist') || details.includes('does not exist')
+}
+
+const deleteByStudentId = async (table, studentId, { optional = false } = {}) => {
+  const { error } = await supabase.from(table).delete().eq('student_id', studentId)
+
+  if (!error) return
+  if (optional && isMissingTableError(error)) return
+  throw error
 }
 
 export const listStudents = async ({
@@ -104,6 +122,56 @@ export const getStudentById = async (id) => {
   })
 }
 
+export const findStudentByIdentity = async ({ firstName = '', lastName = '', phone = '' } = {}) => {
+  const normalizedPhone = String(phone || '').trim()
+  const normalizedFirstName = String(firstName || '').trim()
+  const normalizedLastName = String(lastName || '').trim()
+
+  if (!normalizedPhone && (!normalizedFirstName || !normalizedLastName)) {
+    return null
+  }
+
+  const cacheKey = buildCacheKey(`${CACHE_PREFIX}:findByIdentity`, {
+    phone: normalizedPhone || null,
+    firstName: normalizedFirstName.toLowerCase() || null,
+    lastName: normalizedLastName.toLowerCase() || null,
+  })
+
+  return getOrSetCache(cacheKey, async () => {
+    if (normalizedPhone) {
+      const { data, error } = await supabase
+        .from(TABLE)
+        .select('id, first_name, last_name, phone, training_id, created_at')
+        .eq('phone', normalizedPhone)
+        .limit(1)
+
+      if (error) throw error
+      if (data?.[0]) {
+        return {
+          ...data[0],
+          full_name: `${data[0].first_name} ${data[0].last_name}`.trim(),
+        }
+      }
+    }
+
+    const { data, error } = await supabase
+      .from(TABLE)
+      .select('id, first_name, last_name, phone, training_id, created_at')
+      .ilike('first_name', normalizedFirstName)
+      .ilike('last_name', normalizedLastName)
+      .limit(1)
+
+    if (error) throw error
+
+    if (!data?.[0]) return null
+
+    return {
+      ...data[0],
+      full_name: `${data[0].first_name} ${data[0].last_name}`.trim(),
+    }
+  })
+}
+
 export const createStudent = async (payload) => {
   const { data, error } = await supabase
     .from(TABLE)
@@ -130,6 +198,14 @@ export const updateStudent = async (id, payload) => {
 }
 
 export const deleteStudent = async (id) => {
+  // Delete dependencies first to avoid FK constraint failures.
+  await deleteByStudentId('payments', id)
+  await deleteByStudentId('grades', id)
+  await deleteByStudentId('enrollments', id, { optional: true })
+  await deleteByStudentId('intervention_logs', id, { optional: true })
+  await deleteByStudentId('notifications', id, { optional: true })
+  await deleteByStudentId('invoices', id, { optional: true })
+
   const { error } = await supabase.from(TABLE).delete().eq('id', id)
   if (error) throw error
   invalidateStudentWriteCaches()

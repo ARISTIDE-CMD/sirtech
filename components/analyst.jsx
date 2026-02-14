@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { dashboardService, studentsService } from '../src/services'
+import { dashboardService, enrollmentsService, studentsService } from '../src/services'
+import TopBarPortal from './topBarPortal'
+import { useUiLanguage } from '../src/hooks/useUiLanguage'
 
 const COLORS = ['#1e5a7a', '#3b82f6', '#60a5fa', '#f97316', '#14b8a6', '#ef4444']
 
-const formatRelativeDate = (isoDate) => {
+const formatRelativeDate = (isoDate, language) => {
   if (!isoDate) return '-'
 
   const date = new Date(isoDate)
@@ -12,22 +14,58 @@ const formatRelativeDate = (isoDate) => {
   const diffMs = Date.now() - date.getTime()
   const diffHours = Math.floor(diffMs / (1000 * 60 * 60))
 
-  if (diffHours < 1) return 'il y a quelques minutes'
-  if (diffHours < 24) return `il y a ${diffHours} h`
+  if (diffHours < 1) return language === 'en' ? 'a few minutes ago' : 'il y a quelques minutes'
+  if (diffHours < 24) return language === 'en' ? `${diffHours}h ago` : `il y a ${diffHours} h`
 
   const diffDays = Math.floor(diffHours / 24)
-  if (diffDays < 7) return `il y a ${diffDays} j`
+  if (diffDays < 7) return language === 'en' ? `${diffDays}d ago` : `il y a ${diffDays} j`
 
-  return date.toLocaleDateString('fr-FR')
+  return date.toLocaleDateString(language === 'en' ? 'en-GB' : 'fr-FR')
 }
 
-const getPaymentTypeLabel = (value) => {
-  if (value === 'complet') return 'Paiement complet'
-  if (value === 'avance') return 'Avance'
-  return 'Paiement'
+const getPaymentTypeLabel = (value, language) => {
+  if (value === 'complet') return language === 'en' ? 'Full payment' : 'Paiement complet'
+  if (value === 'avance') return language === 'en' ? 'Advance' : 'Avance'
+  return language === 'en' ? 'Payment' : 'Paiement'
+}
+
+const formatAmount = (value) => {
+  const amount = Number(value || 0)
+  if (!Number.isFinite(amount)) return '0 F CFA'
+  return `${Math.round(amount).toLocaleString('fr-FR')} F CFA`
 }
 
 export default function DashboardOverview() {
+  const language = useUiLanguage()
+  const isEn = language === 'en'
+  const t = {
+    pageTitle: isEn ? 'Analytics dashboard' : 'Tableau de bord analytique',
+    searchPlaceholder: isEn ? 'Search students, trainings...' : 'Rechercher etudiants, formations...',
+    totalStudents: isEn ? 'Total students' : 'Total etudiants',
+    records: isEn ? 'records' : 'enregistrements',
+    activeTrainings: isEn ? 'Active trainings' : 'Formations actives',
+    programs: isEn ? 'programs' : 'programmes',
+    successRate: isEn ? 'Success rate' : 'Taux de reussite',
+    noGrades: isEn ? 'no grades yet' : 'pas de notes',
+    average: isEn ? 'avg' : 'moyenne',
+    noTraining: isEn ? 'No training' : 'Sans formation',
+    unknownStudent: isEn ? 'Unknown student' : 'Etudiant inconnu',
+    gradeAdded: isEn ? 'Grade added' : 'Note ajoutee',
+    active: isEn ? 'Active' : 'Actif',
+    loadingError: isEn ? 'Failed to load dashboard.' : 'Erreur lors du chargement du tableau de bord.',
+    trainingDistribution: isEn ? 'Training distribution' : 'Distribution des formations',
+    noData: isEn ? 'No data available.' : 'Aucune donnee disponible.',
+    total: 'Total',
+    recentActions: isEn ? 'Recent actions' : 'Actions recentes',
+    noRecentActivity: isEn ? 'No recent activity.' : 'Aucune activite recente.',
+    recentEnrollments: isEn ? 'Recent enrollments' : 'Inscriptions recentes',
+    student: isEn ? 'Student' : 'Etudiant',
+    training: isEn ? 'Training' : 'Formation',
+    status: isEn ? 'Status' : 'Statut',
+    date: isEn ? 'Date' : 'Date',
+    noEnrollmentFound: isEn ? 'No enrollments found.' : 'Aucune inscription trouvee.',
+  }
+
   const [searchQuery, setSearchQuery] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState('')
@@ -44,14 +82,16 @@ export default function DashboardOverview() {
         setIsLoading(true)
         setErrorMessage('')
 
-        const [summary, studentsResponse] = await Promise.all([
+        const [summary, studentsResponse, enrollmentsResponse] = await Promise.all([
           dashboardService.getDashboardSummary({ recentPaymentsLimit: 4, recentGradesLimit: 4 }),
           studentsService.listStudents({ page: 1, pageSize: 200, orderBy: 'created_at', ascending: false }),
+          enrollmentsService.listEnrollments({ page: 1, pageSize: 2000, orderBy: 'enrolled_at', ascending: false }),
         ])
 
         if (!isMounted) return
 
         const students = studentsResponse.data ?? []
+        const enrollments = enrollmentsResponse.data ?? []
         const totalStudents = summary.kpis.totalStudents ?? 0
         const totalTrainings = summary.kpis.totalTrainings ?? 0
         const averageGrade = summary.kpis.averageGrade
@@ -59,24 +99,28 @@ export default function DashboardOverview() {
 
         setStats([
           {
-            title: 'Total etudiants',
+            title: t.totalStudents,
             value: String(totalStudents),
-            trendLabel: 'enregistrements',
+            trendLabel: t.records,
           },
           {
-            title: 'Formations actives',
+            title: t.activeTrainings,
             value: String(totalTrainings),
-            trendLabel: 'programmes',
+            trendLabel: t.programs,
           },
           {
-            title: 'Taux de reussite',
+            title: t.successRate,
             value: successRate ?? '--',
-            trendLabel: averageGrade == null ? 'pas de notes' : `moyenne ${averageGrade}/20`,
+            trendLabel: averageGrade == null ? t.noGrades : `${t.average} ${averageGrade}/20`,
           },
         ])
 
-        const byTraining = students.reduce((acc, student) => {
-          const label = student.trainings?.name ?? 'Sans formation'
+        const byTrainingSource = enrollments.length
+          ? enrollments.map((enrollment) => ({ trainingName: enrollment.trainings?.name }))
+          : students.map((student) => ({ trainingName: student.trainings?.name }))
+
+        const byTraining = byTrainingSource.reduce((acc, item) => {
+          const label = item.trainingName ?? t.noTraining
           acc[label] = (acc[label] ?? 0) + 1
           return acc
         }, {})
@@ -95,43 +139,53 @@ export default function DashboardOverview() {
         const paymentActions = (summary.recentPayments ?? []).slice(0, 2).map((payment) => {
           const studentName = payment.students
             ? `${payment.students.first_name ?? ''} ${payment.students.last_name ?? ''}`.trim()
-            : 'Etudiant inconnu'
+            : t.unknownStudent
 
           return {
             id: `pay-${payment.id}`,
-            title: getPaymentTypeLabel(payment.payment_type),
-            description: `${Number(payment.amount || 0).toFixed(2)} pour ${studentName}`,
-            time: formatRelativeDate(payment.created_at),
+            title: getPaymentTypeLabel(payment.payment_type, language),
+            description: isEn ? `${formatAmount(payment.amount)} for ${studentName}` : `${formatAmount(payment.amount)} pour ${studentName}`,
+            time: formatRelativeDate(payment.created_at, language),
           }
         })
 
         const gradeActions = (summary.recentGrades ?? []).slice(0, 2).map((grade) => {
           const studentName = grade.students
             ? `${grade.students.first_name ?? ''} ${grade.students.last_name ?? ''}`.trim()
-            : 'Etudiant inconnu'
+            : t.unknownStudent
 
           return {
             id: `grade-${grade.id}`,
-            title: 'Note ajoutee',
+            title: t.gradeAdded,
             description: `${studentName} - ${grade.module}: ${grade.grade}/20`,
-            time: formatRelativeDate(grade.created_at),
+            time: formatRelativeDate(grade.created_at, language),
           }
         })
 
         setActionItems([...paymentActions, ...gradeActions])
 
-        const enrollments = students.slice(0, 5).map((student) => ({
-          id: student.id,
-          learner: `${student.first_name} ${student.last_name}`.trim(),
-          course: student.trainings?.name ?? 'Sans formation',
-          status: 'Actif',
-          date: student.created_at ? new Date(student.created_at).toLocaleDateString('fr-FR') : '-',
-        }))
+        const enrollmentRows = enrollments.length
+          ? enrollments.slice(0, 5).map((enrollment) => ({
+              id: enrollment.id,
+              learner: enrollment.students
+                ? `${enrollment.students.first_name ?? ''} ${enrollment.students.last_name ?? ''}`.trim()
+                : t.unknownStudent,
+              course: enrollment.trainings?.name ?? t.noTraining,
+              status: enrollment.status || t.active,
+              date: enrollment.enrolled_at ? new Date(enrollment.enrolled_at).toLocaleDateString(isEn ? 'en-GB' : 'fr-FR') : '-',
+            }))
+          : students.slice(0, 5).map((student) => ({
+              id: student.id,
+              learner: `${student.first_name} ${student.last_name}`.trim(),
+              course: student.trainings?.name ?? t.noTraining,
+              status: t.active,
+              date: student.created_at ? new Date(student.created_at).toLocaleDateString(isEn ? 'en-GB' : 'fr-FR') : '-',
+            }))
 
-        setRecentEnrollments(enrollments)
+        setRecentEnrollments(enrollmentRows)
       } catch (error) {
         if (!isMounted) return
-        setErrorMessage(error?.message || 'Erreur lors du chargement du tableau de bord.')
+        setErrorMessage(error?.message || t.loadingError)
       } finally {
         if (isMounted) {
           setIsLoading(false)
@@ -144,7 +198,7 @@ export default function DashboardOverview() {
     return () => {
       isMounted = false
     }
-  }, [])
+  }, [isEn, language, t.active, t.activeTrainings, t.average, t.gradeAdded, t.loadingError, t.noGrades, t.noTraining, t.programs, t.records, t.successRate, t.totalStudents, t.unknownStudent])
 
   const filteredEnrollments = useMemo(() => {
     if (!searchQuery.trim()) return recentEnrollments
@@ -191,22 +245,22 @@ export default function DashboardOverview() {
   const skeletonRows = Array.from({ length: 5 })
 
   return (
-    <div className="flex h-screen bg-gray-50">
+    <div className="flex h-full bg-gray-50">
       <div className="w-64 bg-teal-800 text-white flex flex-col" />
 
       <div className="flex-1 flex flex-col overflow-hidden">
-        <header className="bg-white border-b border-gray-200 px-8 py-4">
-          <div className="flex items-center justify-between">
-            <h1 className="text-2xl font-semibold text-gray-900">Tableau de bord analytique</h1>
+        <TopBarPortal>
+          <div className="flex w-full flex-wrap items-center justify-between gap-3">
+            <h1 className="text-xl md:text-2xl font-semibold text-gray-900">{t.pageTitle}</h1>
             <input
               type="text"
-              placeholder="Rechercher etudiants, formations..."
+              placeholder={t.searchPlaceholder}
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
-              className="pl-4 pr-4 py-2 w-80 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500 focus:border-transparent outline-none"
+              className="pl-4 pr-4 py-2 w-full md:w-80 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500 focus:border-transparent outline-none"
             />
           </div>
-        </header>
+        </TopBarPortal>
 
         <main className="flex-1 overflow-y-auto bg-gray-50 p-8 space-y-8">
           {errorMessage && <p className="text-sm text-red-600">{errorMessage}</p>}
@@ -233,7 +287,7 @@ export default function DashboardOverview() {
 
           <div className="grid grid-cols-3 gap-8">
             <div className="col-span-2 bg-white rounded-lg shadow-sm p-6">
-              <h2 className="text-lg font-semibold text-gray-900 mb-4">Distribution des formations</h2>
+              <h2 className="text-lg font-semibold text-gray-900 mb-4">{t.trainingDistribution}</h2>
 
               {isLoading && (
                 <div className="flex flex-col md:flex-row md:items-center gap-6">
@@ -250,7 +304,7 @@ export default function DashboardOverview() {
               )}
 
               {!isLoading && trainingData.length === 0 && (
-                <p className="text-sm text-gray-500">Aucune donnee disponible.</p>
+                <p className="text-sm text-gray-500">{t.noData}</p>
               )}
 
               {!isLoading && (
@@ -258,7 +312,7 @@ export default function DashboardOverview() {
                   <div className="mx-auto relative h-52 w-52">
                     <div className="absolute inset-0 rounded-full shadow-inner" style={pieChartStyle} />
                     <div className="absolute inset-8 rounded-full bg-white border border-gray-100 flex flex-col items-center justify-center">
-                      <span className="text-xs uppercase text-gray-500">Total</span>
+                      <span className="text-xs uppercase text-gray-500">{t.total}</span>
                       <span className="text-2xl font-bold text-gray-900">
                         {trainingDistribution.reduce((sum, item) => sum + item.sessions, 0)}
                       </span>
@@ -283,7 +337,7 @@ export default function DashboardOverview() {
             </div>
 
             <div className="col-span-1 bg-white rounded-lg shadow-sm p-6">
-              <h2 className="text-lg font-semibold text-gray-900 mb-4">Actions recentes</h2>
+              <h2 className="text-lg font-semibold text-gray-900 mb-4">{t.recentActions}</h2>
               <div className="space-y-4">
                 {isLoading &&
                   skeletonRows.slice(0, 3).map((_, index) => (
@@ -294,7 +348,7 @@ export default function DashboardOverview() {
                     </div>
                   ))}
 
-                {!isLoading && actionItems.length === 0 && <p className="text-sm text-gray-500">Aucune activite recente.</p>}
+                {!isLoading && actionItems.length === 0 && <p className="text-sm text-gray-500">{t.noRecentActivity}</p>}
                 {!isLoading &&
                   actionItems.map((item) => (
                     <div key={item.id} className="border border-gray-100 rounded-lg p-3">
@@ -309,17 +363,17 @@ export default function DashboardOverview() {
 
           <div className="bg-white rounded-lg shadow-sm">
             <div className="px-6 py-4 border-b border-gray-200">
-              <h2 className="text-lg font-semibold text-gray-900">Inscriptions recentes</h2>
+              <h2 className="text-lg font-semibold text-gray-900">{t.recentEnrollments}</h2>
             </div>
 
             <div className="overflow-x-auto">
               <table className="w-full">
                 <thead className="bg-gray-50 border-b border-gray-200">
                   <tr>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Etudiant</th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Formation</th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Statut</th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{t.student}</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{t.training}</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{t.status}</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{t.date}</th>
                   </tr>
                 </thead>
                 <tbody className="bg-white divide-y divide-gray-200">
@@ -346,7 +400,7 @@ export default function DashboardOverview() {
                   {!isLoading && filteredEnrollments.length === 0 && (
                     <tr>
                       <td colSpan={4} className="px-6 py-6 text-center text-sm text-gray-500">
-                        Aucune inscription trouvee.
+                        {t.noEnrollmentFound}
                       </td>
                     </tr>
                   )}

@@ -1,11 +1,53 @@
 import { useEffect, useMemo, useState } from 'react'
 import DashboardOverview from '../components/analyst'
 import FinancialOverview from '../components/payment'
+import HeaderUtilityBlocks from '../components/headerUtilityBlocks'
 import LearnerManagement from '../components/dashboard'
 import GradesProgressEntry from '../components/notesStudents'
 import EduManageLogin from '../components/login'
 import TrainingManagement from '../components/trainings'
 import { authService } from './services'
+
+const STORAGE_KEYS = {
+  language: 'sirtech:language',
+}
+
+const APP_TEXT = {
+  fr: {
+    dashboard: 'Tableau de bord',
+    dashboardDesc: 'Resume analytique',
+    payment: 'Paiements',
+    paymentDesc: 'Finances',
+    analyst: 'Analyse',
+    analystDesc: 'Etudiants',
+    notes: 'Notes',
+    notesDesc: 'Suivi scolaire',
+    trainings: 'Formations',
+    trainingsDesc: 'CRUD formations',
+    administration: 'Administration',
+    brand: 'SIR-TECH',
+    loading: 'Chargement',
+    expandSidebar: 'Etendre la sidebar',
+    collapseSidebar: 'Reduire la sidebar',
+  },
+  en: {
+    dashboard: 'Dashboard',
+    dashboardDesc: 'Analytics',
+    payment: 'Payments',
+    paymentDesc: 'Finance',
+    analyst: 'Analysis',
+    analystDesc: 'Students',
+    notes: 'Grades',
+    notesDesc: 'Academic tracking',
+    trainings: 'Trainings',
+    trainingsDesc: 'Training CRUD',
+    administration: 'Administration',
+    brand: 'SIR-TECH',
+    loading: 'Loading',
+    expandSidebar: 'Expand sidebar',
+    collapseSidebar: 'Collapse sidebar',
+  },
+}
 
 const SidebarIcon = ({ name }) => {
   switch (name) {
@@ -42,13 +84,6 @@ const SidebarIcon = ({ name }) => {
           <path d="m2 12 10 5 10-5M2 16l10 5 10-5" />
         </svg>
       )
-    case 'logout':
-      return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-          <path d="M10 4H5v16h5" />
-          <path d="M14 16l4-4-4-4M8 12h10" />
-        </svg>
-      )
     case 'collapse':
       return (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
@@ -66,53 +101,57 @@ const SidebarIcon = ({ name }) => {
   }
 }
 
-const sections = [
+const buildSections = (t) => ([
   {
     id: 'dashboard',
-    label: 'Tableau de bord',
-    description: 'Resume analytique',
+    label: t.dashboard,
+    description: t.dashboardDesc,
     component: DashboardOverview,
     icon: 'dashboard',
   },
   {
     id: 'payment',
-    label: 'Paiements',
-    description: 'Finances',
+    label: t.payment,
+    description: t.paymentDesc,
     component: FinancialOverview,
     icon: 'payment',
   },
   {
     id: 'analyst',
-    label: 'Analyse',
-    description: 'Etudiants',
+    label: t.analyst,
+    description: t.analystDesc,
     component: LearnerManagement,
     icon: 'students',
   },
   {
     id: 'notes',
-    label: 'Notes',
-    description: 'Suivi scolaire',
+    label: t.notes,
+    description: t.notesDesc,
     component: GradesProgressEntry,
     icon: 'notes',
   },
   {
     id: 'trainings',
-    label: 'Formations',
-    description: 'CRUD formations',
+    label: t.trainings,
+    description: t.trainingsDesc,
     component: TrainingManagement,
     icon: 'trainings',
   },
-]
+])
 
 function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [isSessionLoading, setIsSessionLoading] = useState(true)
   const [activeSectionId, setActiveSectionId] = useState('dashboard')
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
+  const [language, setLanguage] = useState(window.localStorage.getItem(STORAGE_KEYS.language) || 'fr')
+
+  const t = APP_TEXT[language] || APP_TEXT.fr
+  const sections = useMemo(() => buildSections(t), [t])
 
   const activeSection = useMemo(
     () => sections.find((section) => section.id === activeSectionId) ?? sections[0],
-    [activeSectionId],
+    [activeSectionId, sections],
   )
 
   const ActiveComponent = activeSection.component
@@ -146,13 +185,30 @@ function App() {
     }
   }, [])
 
+  useEffect(() => {
+    const handleStorage = (event) => {
+      if (event.key === STORAGE_KEYS.language && event.newValue) {
+        setLanguage(event.newValue)
+      }
+    }
+
+    const handleLanguageChanged = (event) => {
+      if (!event.detail) return
+      setLanguage(event.detail)
+    }
+
+    window.addEventListener('storage', handleStorage)
+    window.addEventListener('sirtech:language-changed', handleLanguageChanged)
+
+    return () => {
+      window.removeEventListener('storage', handleStorage)
+      window.removeEventListener('sirtech:language-changed', handleLanguageChanged)
+    }
+  }, [])
+
   const handleLogin = async ({ email, password } = {}) => {
     await authService.signInWithPassword({ email, password })
     setActiveSectionId('dashboard')
-  }
-
-  const handleLogout = async () => {
-    await authService.signOut()
   }
 
   if (isSessionLoading) {
@@ -178,14 +234,14 @@ function App() {
             type="button"
             className="admin-sidebar__toggle"
             onClick={() => setIsSidebarCollapsed((value) => !value)}
-            aria-label={isSidebarCollapsed ? 'Etendre la sidebar' : 'Reduire la sidebar'}
+            aria-label={isSidebarCollapsed ? t.expandSidebar : t.collapseSidebar}
           >
             <span className="admin-sidebar__toggle-icon">
               <SidebarIcon name={isSidebarCollapsed ? 'expand' : 'collapse'} />
             </span>
           </button>
-          <p className="admin-brand__eyebrow">Administration</p>
-          <h1 className="admin-brand__title">SIR-TECH</h1>
+          <p className="admin-brand__eyebrow">{t.administration}</p>
+          <h1 className="admin-brand__title">{t.brand}</h1>
         </div>
 
         <nav className="admin-nav" aria-label="Navigation admin">
@@ -213,19 +269,13 @@ function App() {
           })}
         </nav>
 
-        <div className="admin-sidebar__footer">
-          <button type="button" className="admin-logout" onClick={handleLogout}>
-            <span className="admin-nav__icon" aria-hidden="true">
-              <SidebarIcon name="logout" />
-            </span>
-            <span className="admin-nav__text">
-              <span className="admin-nav__label">Se deconnecter</span>
-            </span>
-          </button>
-        </div>
       </aside>
 
       <main className="admin-content" aria-label="Contenu admin">
+        <div className="admin-topbar">
+          <div id="admin-topbar-slot" className="admin-topbar__slot" />
+          <HeaderUtilityBlocks />
+        </div>
         <div className="embedded-view">
           <ActiveComponent />
         </div>
