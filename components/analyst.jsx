@@ -155,6 +155,39 @@ export default function DashboardOverview() {
     })
   }, [recentEnrollments, searchQuery])
 
+  const trainingDistribution = useMemo(() => {
+    const total = trainingData.reduce((sum, item) => sum + Number(item.sessions || 0), 0)
+    if (!total) return []
+
+    let cursor = 0
+    return trainingData.map((item, index) => {
+      const value = Number(item.sessions || 0)
+      const share = (value / total) * 100
+      const start = cursor
+      const end = index === trainingData.length - 1 ? 100 : cursor + share
+      cursor = end
+
+      return {
+        ...item,
+        start,
+        end,
+        share,
+      }
+    })
+  }, [trainingData])
+
+  const pieChartStyle = useMemo(() => {
+    if (!trainingDistribution.length) return {}
+
+    const segments = trainingDistribution.map((item) => {
+      return `${item.color} ${item.start.toFixed(2)}% ${item.end.toFixed(2)}%`
+    })
+
+    return {
+      background: `conic-gradient(${segments.join(', ')})`,
+    }
+  }, [trainingDistribution])
+
   const skeletonRows = Array.from({ length: 5 })
 
   return (
@@ -203,13 +236,16 @@ export default function DashboardOverview() {
               <h2 className="text-lg font-semibold text-gray-900 mb-4">Distribution des formations</h2>
 
               {isLoading && (
-                <div className="space-y-4">
-                  {skeletonRows.slice(0, 4).map((_, index) => (
-                    <div key={`distribution-skeleton-${index}`} className="animate-pulse">
-                      <div className="h-4 w-36 bg-gray-200 rounded mb-2" />
-                      <div className="h-2 w-full bg-gray-200 rounded" />
-                    </div>
-                  ))}
+                <div className="flex flex-col md:flex-row md:items-center gap-6">
+                  <div className="mx-auto h-48 w-48 rounded-full bg-gray-200 animate-pulse" />
+                  <div className="flex-1 space-y-3">
+                    {skeletonRows.slice(0, 4).map((_, index) => (
+                      <div key={`distribution-skeleton-${index}`} className="animate-pulse">
+                        <div className="h-4 w-36 bg-gray-200 rounded mb-2" />
+                        <div className="h-2 w-full bg-gray-200 rounded" />
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
 
@@ -218,21 +254,30 @@ export default function DashboardOverview() {
               )}
 
               {!isLoading && (
-                <div className="space-y-4">
-                  {trainingData.map((item) => (
-                    <div key={item.name}>
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-sm font-medium text-gray-900">{item.name}</span>
-                        <span className="text-xs text-gray-500">{item.percentage}% ({item.sessions})</span>
-                      </div>
-                      <div className="w-full h-2 bg-gray-100 rounded">
-                        <div
-                          className="h-2 rounded"
-                          style={{ width: `${item.percentage}%`, backgroundColor: item.color }}
-                        />
-                      </div>
+                <div className="flex flex-col md:flex-row md:items-center gap-6">
+                  <div className="mx-auto relative h-52 w-52">
+                    <div className="absolute inset-0 rounded-full shadow-inner" style={pieChartStyle} />
+                    <div className="absolute inset-8 rounded-full bg-white border border-gray-100 flex flex-col items-center justify-center">
+                      <span className="text-xs uppercase text-gray-500">Total</span>
+                      <span className="text-2xl font-bold text-gray-900">
+                        {trainingDistribution.reduce((sum, item) => sum + item.sessions, 0)}
+                      </span>
                     </div>
-                  ))}
+                  </div>
+
+                  <div className="flex-1 space-y-3">
+                    {trainingDistribution.map((item) => (
+                      <div key={item.name} className="flex items-center justify-between rounded-lg border border-gray-100 px-3 py-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="inline-block h-3 w-3 rounded-full" style={{ backgroundColor: item.color }} />
+                          <span className="text-sm font-medium text-gray-900 truncate">{item.name}</span>
+                        </div>
+                        <div className="text-xs text-gray-500 whitespace-nowrap">
+                          {item.share.toFixed(1)}% ({item.sessions})
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>

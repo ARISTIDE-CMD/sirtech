@@ -1,11 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { paymentsService, studentsService, trainingsService } from '../src/services'
 
-const paymentTypeLabels = {
-  complet: 'Paiement complet',
-  avance: 'Avance',
-}
-
 const StatIcon = ({ type }) => {
   switch (type) {
     case 'revenue':
@@ -92,10 +87,6 @@ const toPositiveNumber = (value) => {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null
 }
 
-const getPaymentTypeLabel = (value) => {
-  return paymentTypeLabels[value] || 'Non defini'
-}
-
 const paymentStatusLabels = {
   paye: 'Paye',
   avance: 'Avance',
@@ -146,7 +137,6 @@ export default function FinancialOverview() {
   const [financialStats, setFinancialStats] = useState([])
   const [studentFinancials, setStudentFinancials] = useState([])
   const [studentsCatalog, setStudentsCatalog] = useState([])
-  const [recentActivity, setRecentActivity] = useState([])
   const [trainings, setTrainings] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState('')
@@ -244,27 +234,10 @@ export default function FinancialOverview() {
 
       setStudentFinancials(financialRows)
       setTrainings(trainingsRows)
-
-      const recentRows = (recentPayments ?? []).map((payment) => {
-        const studentName = payment.students
-          ? `${payment.students.first_name ?? ''} ${payment.students.last_name ?? ''}`.trim()
-          : 'Etudiant inconnu'
-
-        const typeLabel = getPaymentTypeLabel(payment.payment_type)
-
-        return {
-          id: payment.id,
-          text: `${typeLabel} de ${formatAmount(payment.amount)} enregistre pour ${studentName}`,
-          time: payment.created_at ? new Date(payment.created_at).toLocaleString('fr-FR') : '-',
-        }
-      })
-
-      setRecentActivity(recentRows)
     } catch (error) {
       setErrorMessage(error?.message || 'Erreur lors du chargement des finances.')
       setStudentFinancials([])
       setStudentsCatalog([])
-      setRecentActivity([])
       setFinancialStats([])
     } finally {
       setIsLoading(false)
@@ -774,32 +747,6 @@ export default function FinancialOverview() {
                 </div>
               )}
 
-              <div className="bg-white rounded-lg shadow-sm">
-                <div className="px-6 py-4 border-b border-gray-200">
-                  <h3 className="text-sm font-semibold text-gray-900">Activite recente</h3>
-                </div>
-
-                <div className="divide-y divide-gray-200">
-                  {isLoading &&
-                    skeletonRows.slice(0, 3).map((_, index) => (
-                      <div key={`recent-activity-skeleton-${index}`} className="p-6 animate-pulse">
-                        <div className="h-4 w-full bg-gray-200 rounded mb-2" />
-                        <div className="h-4 w-24 bg-gray-200 rounded" />
-                      </div>
-                    ))}
-
-                  {!isLoading && recentActivity.length === 0 && (
-                    <div className="p-6 text-sm text-gray-500">Aucune activite recente.</div>
-                  )}
-                  {!isLoading &&
-                    recentActivity.map((activity) => (
-                      <div key={activity.id} className="p-6">
-                        <p className="text-sm text-gray-900">{activity.text}</p>
-                        <p className="text-xs text-gray-500 mt-1">{activity.time}</p>
-                      </div>
-                    ))}
-                </div>
-              </div>
             </div>
           </div>
         </main>
